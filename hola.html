@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Partícula 3D Móvil</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        canvas { 
+            display: block; 
+        }
+        #info {
+            position: absolute;
+            top: 10px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-family: Arial, sans-serif;
+            pointer-events: none;
+            text-shadow: 1px 1px 2px black;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="info">Partícula 3D - Toca para interactuar</div>
+    <script>
+        // Detectar si es móvil
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        
+        // Variables principales
+        let scene, camera, renderer, particle, trail;
+        let touchX = 0, touchY = 0;
+        let particleVelocity = new THREE.Vector3(
+            Math.random() * 0.02 - 0.01,
+            Math.random() * 0.02 - 0.01,
+            Math.random() * 0.02 - 0.01
+        );
+        
+        // Inicializar la escena
+        function init() {
+            // Crear escena
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x111133);
+            
+            // Crear cámara
+            const aspectRatio = window.innerWidth / window.innerHeight;
+            camera = new THREE.PerspectiveCamera(75, aspectRatio, 0.1, 1000);
+            camera.position.z = 5;
+            
+            // Crear renderizador
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2)); // Optimizar para móviles
+            document.body.appendChild(renderer.domElement);
+            
+            // Crear ejes de referencia
+            createAxes();
+            
+            // Crear partícula
+            createParticle();
+            
+            // Crear estela
+            createTrail();
+            
+            // Configurar eventos táctiles
+            setupEventListeners();
+            
+            // Ajustar para dispositivos móviles
+            if (isMobile) {
+                camera.position.z = 7;
+            }
+            
+            // Iniciar animación
+            animate();
+        }
+        
+        // Crear ejes de referencia
+        function createAxes() {
+            const axesHelper = new THREE.AxesHelper(3);
+            scene.add(axesHelper);
+        }
+        
+        // Crear partícula
+        function createParticle() {
+            const geometry = new THREE.SphereGeometry(0.2, 32, 32);
+            const material = new THREE.MeshPhongMaterial({ 
+                color: 0xff6600,
+                shininess: 100
+            });
+            particle = new THREE.Mesh(geometry, material);
+            scene.add(particle);
+            
+            // Añadir luz para mejor visualización
+            const ambientLight = new THREE.AmbientLight(0x404040);
+            scene.add(ambientLight);
+            
+            const light = new THREE.PointLight(0xffffff, 1, 100);
+            light.position.set(5, 5, 5);
+            scene.add(light);
+        }
+        
+        // Crear estela de la partícula
+        function createTrail() {
+            const trailGeometry = new THREE.BufferGeometry();
+            const trailMaterial = new THREE.LineBasicMaterial({
+                color: 0xff6600,
+                transparent: true,
+                opacity: 0.5
+            });
+            
+            trail = new THREE.Line(trailGeometry, trailMaterial);
+            scene.add(trail);
+        }
+        
+        // Actualizar estela
+        function updateTrail() {
+            const positions = trail.geometry.attributes.position;
+            
+            if (!positions || positions.count < 20) {
+                // Crear puntos iniciales para la estela
+                const points = [];
+                for (let i = 0; i < 20; i++) {
+                    points.push(
+                        particle.position.x,
+                        particle.position.y,
+                        particle.position.z
+                    );
+                }
+                
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+                trail.geometry = geometry;
+            } else {
+                // Desplazar todos los puntos hacia atrás
+                const array = positions.array;
+                for (let i = array.length - 1; i >= 3; i--) {
+                    array[i] = array[i - 3];
+                }
+                
+                // Añadir nueva posición al inicio
+                array[0] = particle.position.x;
+                array[1] = particle.position.y;
+                array[2] = particle.position.z;
+                
+                positions.needsUpdate = true;
+            }
+        }
+        
+        // Configurar eventos táctiles y de ratón
+        function setupEventListeners() {
+            // Eventos táctiles
+            renderer.domElement.addEventListener('touchstart', handleTouchStart, { passive: false });
+            renderer.domElement.addEventListener('touchmove', handleTouchMove, { passive: false });
+            
+            // Eventos de ratón (para pruebas en desktop)
+            renderer.domElement.addEventListener('mousedown', handleMouseDown);
+            renderer.domElement.addEventListener('mousemove', handleMouseMove);
+            
+            // Evento de redimensionado
+            window.addEventListener('resize', onWindowResize);
+        }
+        
+        function handleTouchStart(event) {
+            event.preventDefault();
+            const touch = event.touches[0];
+            touchX = touch.clientX;
+            touchY = touch.clientY;
+        }
+        
+        function handleTouchMove(event) {
+            event.preventDefault();
+            if (event.touches.length === 1) {
+                const touch = event.touches[0];
+                const deltaX = touch.clientX - touchX;
+                const deltaY = touch.clientY - touchY;
+                
+                camera.rotation.y += deltaX * 0.01;
+                camera.rotation.x += deltaY * 0.01;
+                
+                touchX = touch.clientX;
+                touchY = touch.clientY;
+            }
+        }
+        
+        function handleMouseDown(event) {
+            touchX = event.clientX;
+            touchY = event.clientY;
+        }
+        
+        function handleMouseMove(event) {
+            if (event.buttons === 1) { // Botón izquierdo presionado
+                const deltaX = event.clientX - touchX;
+                const deltaY = event.clientY - touchY;
+                
+                camera.rotation.y += deltaX * 0.01;
+                camera.rotation.x += deltaY * 0.01;
+                
+                touchX = event.clientX;
+                touchY = event.clientY;
+            }
+        }
+        
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // Animación
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Mover partícula
+            particle.position.x += particleVelocity.x;
+            particle.position.y += particleVelocity.y;
+            particle.position.z += particleVelocity.z;
+            
+            // Rebotar en los límites
+            if (Math.abs(particle.position.x) > 2.5) particleVelocity.x *= -1;
+            if (Math.abs(particle.position.y) > 2.5) particleVelocity.y *= -1;
+            if (Math.abs(particle.position.z) > 2.5) particleVelocity.z *= -1;
+            
+            // Actualizar estela
+            updateTrail();
+            
+            // Rotar la partícula sobre sí misma
+            particle.rotation.x += 0.01;
+            particle.rotation.y += 0.01;
+            
+            // Renderizar
+            renderer.render(scene, camera);
+        }
+        
+        // Iniciar cuando se cargue la página
+        window.addEventListener('load', init);
+    </script>
+</body>
+</html>
